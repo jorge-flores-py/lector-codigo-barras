@@ -5,34 +5,53 @@ import numpy as np
 
 st.set_page_config(page_title="Lector de Código de Barras", page_icon="📷", layout="centered")
 
-st.title("📷 Lector de Códigos de Barra")
-st.write("Tocá el botón para activar la cámara, escaneá el código y esperá que se detecte...")
+st.title("📷 Lector de Código de Barras")
+st.write("Presioná el botón para activar la cámara, escaneá el código y esperá que se muestre el número.")
 
-# Estado para guardar el valor leído
+# Estado para guardar el código leído
 if "codigo_leido" not in st.session_state:
-    st.session_state.codigo_leido = None
+    st.session_state.codigo_leido = ""
 
-# Mostrar la cámara si no hay código leído
-if st.session_state.codigo_leido is None:
-    picture = st.camera_input("Tomar foto del código")
-    
-    if picture:
-        # Convertir la imagen a formato OpenCV
-        file_bytes = np.asarray(bytearray(picture.read()), dtype=np.uint8)
-        img = cv2.imdecode(file_bytes, 1)
+# --- FUNCIÓN DE ESCANEO ---
+def escanear_codigo():
+    cap = cv2.VideoCapture(0)
+    stframe = st.empty()
+    codigo_detectado = None
 
-        # Buscar códigos de barra
-        barcodes = decode(img)
+    while True:
+        ret, frame = cap.read()
+        if not ret:
+            break
 
-        if not barcodes:
-            st.warning("⚠️ No se detectó ningún código. Probá recortar o mejorar la luz.")
-        else:
-            for barcode in barcodes:
-                barcode_data = barcode.data.decode("utf-8")
-                st.session_state.codigo_leido = barcode_data
-                st.success(f"✅ Código detectado: **{barcode_data}**")
-                st.balloons()
-else:
-    # Mostrar el resultado y botón de copiar
-    st.text_input("📦 Código escaneado:", st.session_state.codigo_leido)
-    st.button("🔄 Escanear otro", on_click=lambda: st.session_state.update({"codigo_leido": None}))
+        barcodes = decode(frame)
+        for barcode in barcodes:
+            (x, y, w, h) = barcode.rect
+            cv2.rectangle(frame, (x, y), (x + w, y + h), (0, 255, 0), 2)
+            codigo_detectado = barcode.data.decode("utf-8")
+            cv2.putText(frame, codigo_detectado, (x, y - 10),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 0), 2)
+
+        # Mostrar cámara en pantalla
+        stframe.image(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+
+        # Si se detecta el código → corta el loop
+        if codigo_detectado:
+            st.session_state.codigo_leido = codigo_detectado
+            break
+
+    cap.release()
+    stframe.empty()
+
+# --- INTERFAZ PRINCIPAL ---
+col1, col2 = st.columns(2)
+
+with col1:
+    if st.button("📸 Iniciar escaneo"):
+        escanear_codigo()
+
+with col2:
+    if st.button("🔄 Limpiar campo"):
+        st.session_state.codigo_leido = ""
+
+# --- CAMPO PARA MOSTRAR EL RESULTADO ---
+st.text_input("📦 Código detectado:", st.session_state.codigo_leido, key="campo_codigo")
