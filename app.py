@@ -1,34 +1,38 @@
 import streamlit as st
-from pyzbar.pyzbar import decode
 from PIL import Image
 import numpy as np
+import pyzxing
+import tempfile
 
 st.set_page_config(page_title="Lector de Código de Barras", page_icon="📷", layout="centered")
 
 st.title("📷 Lector de Código de Barras")
-st.write("Presioná el botón para abrir la cámara y escanear el código.")
+st.write("Tocá el botón para abrir la cámara, escaneá el código y esperá que se muestre el número.")
 
 # Estado
 if "codigo_leido" not in st.session_state:
     st.session_state.codigo_leido = ""
 
-# --- CÁMARA DESDE NAVEGADOR ---
+# --- Escaneo usando cámara del navegador ---
 if not st.session_state.codigo_leido:
     picture = st.camera_input("📸 Tomar foto del código")
 
     if picture:
+        # Guardar temporalmente la imagen
         img = Image.open(picture)
-        img_np = np.array(img)
+        temp_path = tempfile.NamedTemporaryFile(delete=False, suffix=".png")
+        img.save(temp_path.name)
 
-        # Detectar códigos
-        barcodes = decode(img_np)
-        if not barcodes:
-            st.warning("⚠️ No se detectó ningún código. Probá tomar otra foto con más luz o enfoque.")
+        # Crear lector ZXing
+        reader = pyzxing.BarCodeReader()
+        result = reader.decode(temp_path.name)
+
+        if result:
+            codigo = result[0]['parsed']
+            st.session_state.codigo_leido = codigo
+            st.success(f"✅ Código detectado: **{codigo}**")
         else:
-            for barcode in barcodes:
-                codigo = barcode.data.decode("utf-8")
-                st.session_state.codigo_leido = codigo
-                st.success(f"✅ Código detectado: **{codigo}**")
+            st.warning("⚠️ No se detectó ningún código. Probá otra foto con mejor enfoque o luz.")
 else:
     st.text_input("📦 Código detectado:", st.session_state.codigo_leido)
     st.button("🔄 Escanear otro", on_click=lambda: st.session_state.update({"codigo_leido": ""}))
